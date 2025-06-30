@@ -35,7 +35,7 @@ jobs:
       - name: Build docker image
         run: |
           cd producer
-          docker build . --tag ${{ vars.AR_REPOSITORY }}/producer
+          docker build -t ${{ vars.AR_REPOSITORY }}/producer .
 
       - name: Push docker image
         run: |
@@ -74,7 +74,7 @@ jobs:
           chmod 600 ~/vault_password
           echo "$ANSIBLE_VAULT_PASSWORD"
 
-      - name: Setup SSH credentials for IAP tunneling
+      - name: Setup SSH credentials for Ansible IAP tunneling
         env:
           SSH_PRIVATE_KEY: ${{ secrets.GCP_SSH_SECRET_KEY }}
         run: |
@@ -90,5 +90,6 @@ jobs:
           ansible-playbook -e "secret_file=vars/secrets_prod.yaml" \
             --vault-password-file=~/vault_password \
             -i ansible/inventory/prod.yaml \
-            -vv \
-            ansible/play-producer.yaml
+            --tags "basic,producer" \
+            -v \
+            ansible/play.yaml
