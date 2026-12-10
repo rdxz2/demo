@@ -16,16 +16,32 @@ A portfolio data-engineering project. It moves data from PostgreSQL into BigQuer
 ## Data flow
 
 ```
-producer ──writes──▶ Postgres (dummydb, wal_level=logical, publication + pgoutput slot)
-                         │
-cdc/streamer.py ◀────────┘ logical replication
-   │ writes JSON lines to outputs/<db>/stream/, then moves closed files to outputs/<db>/upload/
-cdc/uploader.py
-   │ BigQuery Storage Write API (_default stream) → <project>.<LOG_PREFIX><db>.<schema>__<table>
-   │ deletes the uploaded files, then touches outputs/<db>/merge/<db.schema.table>.txt
-cdc/merger.py (WIP)  /  airflow cdc_merger DAG
-   └─ merges the log tables into <project>.<db>.<schema>__<table>
+[Local Docker Compose Stack]                                      [GCP: xz12321 / asia-southeast2]
+
+producer ──writes (user, loan, repayment)──▶ postgres (PG 17, wal_level=logical)
+                                               ├─ dummydb  (pub/slot: repl / repl_dummydb)
+metabase (:3000) ◀──app metadata───────────▶  ├─ metabase (pub/slot: metabase / repl_metabase)
+airflow  (:8080) ◀──Airflow metadata───────▶  ├─ airflow
+                 ◀──merger state───────────▶  └─ cdc (public.merger)
+                                                    │
+cdc-streamer (cdc/streamer.py + decoder.py) ◀───────┘ logical replication (dummydb only in Compose)
+   │ writes JSONL to outputs/<db>/stream/, moves closed files to outputs/<db>/upload/
+   │ sends flush LSN feedback only after move (at-least-once)
+cdc-uploader (cdc/uploader.py)
+   │ dynamic .proto + BQ Storage Write API (_default) ──▶ BigQuery: log__<db>.<schema>__<table>
+   │ deletes uploaded files, touches outputs/<db>/merge/<db.schema.table>.txt
+   └─▶ [cdc/merger.py] (WIP, unused in Compose)
+
+airflow DAGs:
+  • cdc_merger   (daily 07:00)  for pg_dummydb, pg_metabase:
+      log__<db>.<schema>__<table> ──merge──▶ <db>.<schema>__<table> ──▶ validate_log
+  • gsheet_to_bq (hourly 07-22)
+      Google Sheets ──▶ GCS (xz12321-demo) ──transform──▶ BigQuery: datalake.*
 ```
+
+Current gaps to keep in mind:
+- **Two merger designs**: Airflow's `cdc_merger` DAG is the active batch merger (`cdc` DB, `public.merger`); `cdc/merger.py` is WIP (`merge()` ends in `pass`, uses `cdc.merge_table`) and not in `docker-compose.yaml`.
+- **Metabase CDC is half-wired**: `init.sql` creates `metabase`'s publication/slot and Airflow's `CDC__MERGER_TARGET_CONN_IDS` includes `pg_metabase`, but `docker-compose.yaml` only runs `cdc-streamer`/`cdc-uploader` against `dummydb`.
 
 ### CDC (`cdc/`)
 
