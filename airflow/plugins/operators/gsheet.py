@@ -5,23 +5,24 @@ import re
 
 from airflow.sdk import BaseOperator
 
-from config.settings import OUTPUT_DIR
-from plugins.hooks.gcs import GCSHook
-from plugins.hooks.gsheet import GSheetHook
-
 logger = logging.getLogger(__name__)
 
 
 class GSheetToGCSOperator(BaseOperator):
+    template_fields = ('id', 'sheet', 'range', 'gcs_bucket')
+
     def __init__(self, id: str, sheet: str, range: str, gcs_bucket: str, **kwargs):
         super().__init__(**kwargs)
         self.id = id
         self.sheet = sheet
         self.range = range
-
         self.gcs_bucket = gcs_bucket
 
-    def execute(self, context):
+    def execute(self, context) -> str:
+        from config.settings import OUTPUT_DIR
+        from plugins.hooks.gcs import GCSHook
+        from plugins.hooks.gsheet import GSheetHook
+
         gsheet_hook = GSheetHook()
 
         rows: list[list[str]] = gsheet_hook.fetch_rows(self.id, self.sheet, self.range)
@@ -29,17 +30,15 @@ class GSheetToGCSOperator(BaseOperator):
         dt_str = context['logical_date'].format('YYYY-MM-DD-HH-mm-ss')  # Pendulum object
 
         # Scan for total column count
-        total_columns = 0
-        for row in rows:
-            total_columns = max(total_columns, len(row))
+        total_columns = max((len(row) for row in rows), default=0)
         logger.info(f'Total columns: {total_columns}')
 
         # Add missing columns
         for row in rows:
-            for _ in range(total_columns - len(row)):
-                row.append(None)
+            row.extend([None] * (total_columns - len(row)))
 
         # Save to local
+        os.makedirs(OUTPUT_DIR, exist_ok=True)
         filename = os.path.join(OUTPUT_DIR, f'{self.id}_{re.sub(r"[^0-9a-zA-Z]+", "-", self.sheet)}_{re.sub(r"[^0-9a-zA-Z]+", "-", self.range)}.csv')
         with open(filename, 'w') as f:
             csv_writer = csv.writer(f)
@@ -52,5 +51,4 @@ class GSheetToGCSOperator(BaseOperator):
         os.remove(filename)
         logger.info(f'Uploaded {len(rows)} rows to GCS: {gcs_filename}')
 
-        # Return value
-        context['task_instance'].xcom_push('gcs_filename', f'{self.gcs_bucket}/{gcs_filename}')
+        return f'{self.gcs_bucket}/{gcs_filename}'

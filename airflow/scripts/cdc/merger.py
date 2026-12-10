@@ -1,18 +1,22 @@
 import logging
 import threading
-
-from airflow.providers.postgres.hooks.postgres import PostgresHook
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime
+from queue import Empty, Queue
+from textwrap import dedent
+
+from airflow.providers.postgres.hooks.postgres import PostgresHook
+from config.settings import (
+    BQ_DATASET_LOCATION,
+    BQ_PROJECT_ID,
+    CDC__BQ_LOG_DATASET_PREFIX,
+    CDC__MERGER_THREADS,
+)
 from google.api_core.exceptions import NotFound
 from google.cloud import bigquery
-from queue import Queue, Empty
-from textwrap import dedent
-from plugins.utils import generate_random_string
-
-from config.settings import BQ_PROJECT_ID, BQ_DATASET_LOCATION, CDC__MERGER_THREADS, CDC__BQ_LOG_DATASET_PREFIX
 from plugins.constants.conn import CONN_ID_PG_CDC
 from plugins.hooks.bigquery import BigQueryHook
+from plugins.utils import generate_random_string
 
 RANDOM_STRING = generate_random_string()
 
@@ -122,8 +126,10 @@ class Merger:
             bq_table_main = bigquery.Table(bq_table_main_fqn)
             bq_table_main.schema = bq_table_log_schema
             if partition_col:
-                bq_table_main.time_partitioning = bigquery.TimePartitioning(field=partition_col)
-                bq_table_main.partitioning_type = 'DAY'
+                bq_table_main.time_partitioning = bigquery.TimePartitioning(
+                    type_=bigquery.TimePartitioningType.DAY,
+                    field=partition_col,
+                )
             bq_table_main.clustering_fields = cluster_cols
             bq_table_main = self.bq_client.create_table(bq_table_main)
             logger.info(f'{bq_table_main_fqn}: table created')
@@ -131,9 +137,11 @@ class Merger:
         # New columns
         bq_table_log_schema = {x.name: x for x in bq_table_log_schema}
         bq_table_main_schema = {x.name: x for x in bq_table_main.schema}
-        new_columns = [x for x in bq_table_log_schema.keys() if x not in bq_table_main_schema.keys()]  # Using list instead of set to ensure column order
-        for new_column in new_columns:
-            bq_table_main.schema.append(bq_table_log_schema[new_column])
+        new_columns = [x for x in bq_table_log_schema if x not in bq_table_main_schema]  # Using list instead of set to ensure column order
+        if new_columns:
+            bq_table_main.schema = list(bq_table_main.schema) + [bq_table_log_schema[col] for col in new_columns]
+            bq_table_main = self.bq_client.update_table(bq_table_main, ['schema'])
+            bq_table_main_schema = {x.name: x for x in bq_table_main.schema}
             logger.info(f'{bq_table_main_fqn}: new columns added: {new_columns}')
 
         # END: Detect schema changes ----->>

@@ -1,11 +1,10 @@
 import glob
-import os
 import logging
+import os
 
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from plugins.constants.conn import CONN_ID_PG_CDC
 from plugins.utils import generate_random_string
-
 
 MIGRATION_TABLE = 'public.migration'
 APPLICATION_NAME = f'cdc-migrate-{generate_random_string()}'
@@ -36,7 +35,7 @@ def migrate():
     # Apply migrations
     migrations = {os.path.basename(x) for x in glob.glob(os.path.join(os.path.dirname(__file__), 'migrations', '*.sql'))}
     cursor.execute(f'SELECT name FROM {MIGRATION_TABLE};')
-    executed_migrations = set([x[0] for x in cursor.fetchall()])
+    executed_migrations = {x[0] for x in cursor.fetchall()}
     for new_migration in migrations - executed_migrations:
         with open(f'migrations/{new_migration}', 'r') as f:
             cursor.execute(f.read())

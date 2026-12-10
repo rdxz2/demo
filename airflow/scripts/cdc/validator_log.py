@@ -1,15 +1,20 @@
-import time
 import logging
-
-from datetime import datetime, timezone
+import time
+from datetime import UTC, datetime
 from textwrap import dedent
 from typing import Any
-from plugins.utils import generate_random_string
-from airflow.providers.postgres.hooks.postgres import PostgresHook
 
-from config.settings import BQ_PROJECT_ID, CDC__STREAM_FILEWRITER_ALL_FILE_MAX_OPENED_TIME_S, CDC__STREAM_FILEWRITER_NO_MESSAGE_WAIT_TIME_S, CDC__BQ_LOG_DATASET_PREFIX, CDC__VALIDATION_INITIAL_ROUND_PRECISION
+from airflow.providers.postgres.hooks.postgres import PostgresHook
+from config.settings import (
+    BQ_PROJECT_ID,
+    CDC__BQ_LOG_DATASET_PREFIX,
+    CDC__STREAM_FILEWRITER_ALL_FILE_MAX_OPENED_TIME_S,
+    CDC__STREAM_FILEWRITER_NO_MESSAGE_WAIT_TIME_S,
+    CDC__VALIDATION_INITIAL_ROUND_PRECISION,
+)
 from plugins.constants.conn import CONN_ID_PG_CDC
 from plugins.hooks.bigquery import BigQueryHook
+from plugins.utils import generate_random_string
 
 RANDOM_STRING = generate_random_string()
 
@@ -116,17 +121,17 @@ def validate_log(conn_id: str):
         ms: int = pg_result.pop('ms')
 
         # Wait until BQ data is ready (streamer & uploader)
-        diff = (datetime.now(timezone.utc) - datetime.fromtimestamp(ms / 1000000, timezone.utc)).total_seconds()
+        diff = (datetime.now(UTC) - datetime.fromtimestamp(ms / 1000000, UTC)).total_seconds()
         if diff < max_interval_s:
             logger.info(f'Waiting for {max_interval_s - diff} seconds...')
             time.sleep(max_interval_s - diff)
 
         # Get BQ data
         bq_table_fqn = f'{BQ_PROJECT_ID}.{CDC__BQ_LOG_DATASET_PREFIX}{db_name}.{schema}__{table}'
-        cols_str = ', '.join([f'`{col}`' for col in pg_result.keys()])
-        validate_cols_representations = [get_number_representation_bq(validate_col, map__validate_cols__dtype[f'{schema}.{table}.{validate_col}']) for validate_col in pg_result.keys()]
+        cols_str = ', '.join([f'`{col}`' for col in pg_result])
+        validate_cols_representations = [get_number_representation_bq(validate_col, map__validate_cols__dtype[f'{schema}.{table}.{validate_col}']) for validate_col in pg_result]
         validate_cols_query_str = ', '.join([f'AVG({repr}) AS `{col}`' for col, repr in zip(pg_result.keys(), validate_cols_representations)])
-        bq_result = {x: float(y) if y is not None else None for x, y in list(bigquery_hook.execute_query(dedent(
+        bq_result = {x: float(y) if y is not None else None for x, y in next(iter(bigquery_hook.execute_query(dedent(
             f'''
                 WITH t1 AS (  -- Get the latest truncate operation
                     SELECT COALESCE(MAX(`__tx_commit_ts`), TIMESTAMP_MILLIS(0)) AS `latest_truncate_ts`
@@ -146,7 +151,7 @@ def validate_log(conn_id: str):
                 SELECT {validate_cols_query_str}
                 FROM t2
             '''
-        )))[0].items()}
+        )))).items()}
         logger.debug(f'Result: {bq_result}')
 
         # Compare each validate cols

@@ -1,7 +1,6 @@
 import os
 
 from dotenv import load_dotenv
-
 from plugins.constants.bigquery import BigQueryDataType, LoadStrategy
 
 load_dotenv()
@@ -86,5 +85,3 @@ GSHEET__TARGETS_DAILY_CC_USAGE = [
 
 # END: GSheet related ----->>
 
-if not os.path.exists(OUTPUT_DIR):
-    os.makedirs(OUTPUT_DIR)

@@ -1,38 +1,45 @@
 import logging
 
 from airflow.sdk import BaseOperator
-
 from plugins.constants.bigquery import BigQueryDataType, LoadStrategy
-from plugins.hooks.bigquery import BigQueryHook
 
 logger = logging.getLogger(__name__)
 
 
 class GCSToBigQueryOperator(BaseOperator):
+    template_fields = ('gcs_filename', 'bq_table_fqn')
+
     def __init__(
         self,
+        gcs_filename: str,
         bq_table_fqn: str,
         cols: dict[str, BigQueryDataType],
-        xcom_task_id: str,
-        partition_col: str = None,
-        cluster_cols: list[str] = [],
-        load_strategy: LoadStrategy = None,
+        partition_col: str | None = None,
+        cluster_cols: list[str] | None = None,
+        load_strategy: LoadStrategy = LoadStrategy.OVERWRITE,
         replace: bool = False,
-        **kwargs
+        **kwargs,
     ):
         super().__init__(**kwargs)
 
+        self.gcs_filename = gcs_filename
         self.bq_table_fqn = bq_table_fqn
         self.cols = cols
         self.partition_col = partition_col
-        self.cluster_cols = cluster_cols
+        self.cluster_cols = cluster_cols or []
         self.load_strategy = load_strategy
         self.replace = replace
 
-        self.xcom_task_id = xcom_task_id
-
     def execute(self, context):
-        gcs_filename = context['task_instance'].xcom_pull(task_ids=self.xcom_task_id, key='gcs_filename')
+        from plugins.hooks.bigquery import BigQueryHook
 
         bigquery_hook = BigQueryHook()
-        bigquery_hook.load_from_gcs(gcs_filename, self.bq_table_fqn, self.cols, self.partition_col, self.cluster_cols, self.load_strategy)
+        bigquery_hook.load_from_gcs(
+            self.gcs_filename,
+            self.bq_table_fqn,
+            self.cols,
+            self.partition_col,
+            self.cluster_cols,
+            self.load_strategy,
+            self.replace,
+        )

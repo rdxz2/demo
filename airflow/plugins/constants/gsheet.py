@@ -1,3 +1,3 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-GSHEET_EPOCH = datetime(1899, 12, 30, tzinfo=timezone.utc)
+GSHEET_EPOCH = datetime(1899, 12, 30, tzinfo=UTC)

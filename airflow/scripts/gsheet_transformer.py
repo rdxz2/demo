@@ -1,15 +1,14 @@
 from plugins.constants.bigquery import BigQueryDataType
 
 
-def transform_daily_cc_usage(gcs_filename: str, cols: dict[str, BigQueryDataType]):
-    import logging
+def transform_daily_cc_usage(gcs_filename: str, cols: dict[str, BigQueryDataType]) -> str:
     import csv
-
+    import logging
     from datetime import timedelta
     from io import StringIO
 
-    from plugins.hooks.gcs import GCSHook
     from plugins.constants.gsheet import GSHEET_EPOCH
+    from plugins.hooks.gcs import GCSHook
 
     logger = logging.getLogger(__name__)
 
@@ -49,3 +48,4 @@ def transform_daily_cc_usage(gcs_filename: str, cols: dict[str, BigQueryDataType
     csv_buffer.seek(0)
     gcs_hook.upload_from_memory(csv_buffer.getvalue(), gcs_bucket, gcs_filename)
     logger.info(f'Uploaded {len(rows)} rows to {gcs_filename}')
+    return f'{gcs_bucket}/{gcs_filename}'
