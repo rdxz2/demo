@@ -4,7 +4,7 @@ import logging
 
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from plugins.constants.conn import CONN_ID_PG_CDC
-from utill.string import generate_random_string
+from plugins.utils import generate_random_string
 
 
 MIGRATION_TABLE = 'public.migration'

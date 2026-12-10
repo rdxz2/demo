@@ -1,9 +1,0 @@
-{
-  "dummydb": {
-    "host": "postgres",
-    "port": 5432,
-    "db": "dummydb",
-    "username": "dummy",
-    "password": "12321"
-  }
-}

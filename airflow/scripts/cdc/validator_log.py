@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timezone
 from textwrap import dedent
 from typing import Any
-from utill.string import generate_random_string
+from plugins.utils import generate_random_string
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 
 from config.settings import BQ_PROJECT_ID, CDC__STREAM_FILEWRITER_ALL_FILE_MAX_OPENED_TIME_S, CDC__STREAM_FILEWRITER_NO_MESSAGE_WAIT_TIME_S, CDC__BQ_LOG_DATASET_PREFIX, CDC__VALIDATION_INITIAL_ROUND_PRECISION

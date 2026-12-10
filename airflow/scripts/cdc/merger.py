@@ -8,7 +8,7 @@ from google.api_core.exceptions import NotFound
 from google.cloud import bigquery
 from queue import Queue, Empty
 from textwrap import dedent
-from utill.string import generate_random_string
+from plugins.utils import generate_random_string
 
 from config.settings import BQ_PROJECT_ID, BQ_DATASET_LOCATION, CDC__MERGER_THREADS, CDC__BQ_LOG_DATASET_PREFIX
 from plugins.constants.conn import CONN_ID_PG_CDC

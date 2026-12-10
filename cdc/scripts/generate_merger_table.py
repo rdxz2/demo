@@ -4,7 +4,7 @@ import psycopg2
 import psycopg2.extensions
 import psycopg2.extras
 
-from utill.my_string import generate_random_string
+from common import generate_random_string
 
 dotenv.load_dotenv(os.path.join(os.path.pardir, '.env.metabase_readonly'))
 

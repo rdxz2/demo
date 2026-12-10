@@ -18,7 +18,7 @@ from google.api_core.exceptions import NotFound
 from google.cloud import storage, bigquery
 from loguru import logger
 from queue import Queue, Empty
-from utill.my_string import generate_random_string
+from common import generate_random_string
 
 from decoder import MAP__PG_DTYPE__BQ_DTYPE
 

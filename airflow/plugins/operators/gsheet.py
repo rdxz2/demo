@@ -1,9 +1,9 @@
 import csv
 import logging
 import os
+import re
 
 from airflow.sdk import BaseOperator
-from utill.string import replace_nonnumeric
 
 from config.settings import OUTPUT_DIR
 from plugins.hooks.gcs import GCSHook
@@ -40,7 +40,7 @@ class GSheetToGCSOperator(BaseOperator):
                 row.append(None)
 
         # Save to local
-        filename = os.path.join(OUTPUT_DIR, f'{self.id}_{replace_nonnumeric(self.sheet, "-")}_{replace_nonnumeric(self.range, "-")}.csv')
+        filename = os.path.join(OUTPUT_DIR, f'{self.id}_{re.sub(r"[^0-9a-zA-Z]+", "-", self.sheet)}_{re.sub(r"[^0-9a-zA-Z]+", "-", self.range)}.csv')
         with open(filename, 'w') as f:
             csv_writer = csv.writer(f)
             csv_writer.writerow([f'col_{i}' for i in range(total_columns)])  # Header

@@ -54,11 +54,10 @@ cdc/merger.py (WIP)  /  airflow cdc_merger DAG
   - `gsheet_to_bq`: GSheet → GCS → transform → BigQuery.
 - The Airflow merger keeps its metadata in a separate `cdc` Postgres database (`public.merger`, conn `pg_cdc`). This is a different schema from the `cdc.merge_table` used by `cdc/merger.py`.
 - Connections come from env as `AIRFLOW_CONN_PG_CDC` / `AIRFLOW_CONN_PG_METABASE` / `AIRFLOW_CONN_PG_DUMMYDB` (configured in `docker-compose.yaml`).
-- Uses PyPI `rdxz2-utill` (`utill.string` in 0.3.x; `producer/` pins `rdxz2-utill>=0.1.5,<0.2.0` for `utill.my_pg`).
 
 ### Producer (`producer/`)
 
-A simulator that creates tables in `dummydb` and keeps writing fake user/loan rows to it. Connection details come from `pg.json` (local Docker Compose mounts `docker/producer/pg.json`).
+A multiprocessing load simulator that creates tables/indexes in `dummydb`, seeds initial users, and emits user/loan/repayment `INSERT`, `UPDATE`, and `DELETE` events at a configurable rate (`--rate` / `PRODUCER_RATE`, `--workers` / `PRODUCER_WORKERS`, `--batch-size` / `PRODUCER_BATCH_SIZE`). Connection details come from standard `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD` env vars.
 
 ## Local Stack (`docker-compose.yaml`)
 

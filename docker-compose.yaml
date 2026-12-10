@@ -55,8 +55,18 @@ services:
       context: ./producer
       dockerfile: Dockerfile
     restart: unless-stopped
-    volumes:
-      - ./docker/producer/pg.json:/app/pg.json:ro
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: dummydb
+      PGUSER: dummy
+      PGPASSWORD: "12321"
+      PRODUCER_RATE: ${PRODUCER_RATE:-5}
+      PRODUCER_WORKERS: ${PRODUCER_WORKERS:-2}
+      PRODUCER_BATCH_SIZE: ${PRODUCER_BATCH_SIZE:-1}
+      PRODUCER_SEED_USERS: ${PRODUCER_SEED_USERS:-20}
+      PRODUCER_REPAYMENT_MIN_AGE_S: ${PRODUCER_REPAYMENT_MIN_AGE_S:-0}
+      PRODUCER_STATS_INTERVAL_S: ${PRODUCER_STATS_INTERVAL_S:-10}
     depends_on:
       postgres:
         condition: service_healthy
