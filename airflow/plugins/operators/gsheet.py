@@ -2,10 +2,10 @@ import csv
 import logging
 import os
 
-from airflow.models import BaseOperator
-from utill.my_string import replace_nonnumeric
+from airflow.sdk import BaseOperator
+from utill.string import replace_nonnumeric
 
-from config.settings import SA_FILENAME, OUTPUT_DIR
+from config.settings import OUTPUT_DIR
 from plugins.hooks.gcs import GCSHook
 from plugins.hooks.gsheet import GSheetHook
 
@@ -22,11 +22,11 @@ class GSheetToGCSOperator(BaseOperator):
         self.gcs_bucket = gcs_bucket
 
     def execute(self, context):
-        gsheet_hook = GSheetHook(SA_FILENAME)
+        gsheet_hook = GSheetHook()
 
         rows: list[list[str]] = gsheet_hook.fetch_rows(self.id, self.sheet, self.range)
 
-        dt_str = context['execution_date'].format('YYYY-MM-DD-HH-mm-ss')  # Pendulum object
+        dt_str = context['logical_date'].format('YYYY-MM-DD-HH-mm-ss')  # Pendulum object
 
         # Scan for total column count
         total_columns = 0
@@ -47,7 +47,7 @@ class GSheetToGCSOperator(BaseOperator):
             csv_writer.writerows(rows)
 
         # Upload to GCS
-        gcs_hook = GCSHook(SA_FILENAME)
+        gcs_hook = GCSHook()
         gcs_filename = gcs_hook.upload_from_filename(filename, self.gcs_bucket, f'gsheet/{dt_str}/{os.path.basename(filename)}')
         os.remove(filename)
         logger.info(f'Uploaded {len(rows)} rows to GCS: {gcs_filename}')

@@ -1,0 +1,153 @@
+x-cdc-common: &cdc-common
+  restart: unless-stopped
+  environment:
+    DEBUG: 0
+    STREAMER_DB_HOST: postgres
+    STREAMER_DB_PORT: 5432
+    STREAMER_DB_USER: repl
+    STREAMER_DB_PASS: "12321"
+    STREAMER_DB_NAME: dummydb
+    STREAMER_PUBLICATION_NAME: repl
+    STREAMER_REPLICATION_SLOT_NAME: repl_dummydb
+    UPLOADER_BQ_PROJECT_ID: ${GCP_PROJECT_ID:-xz12321}
+    UPLOADER_BQ_DATASET_LOCATION: ${GCP_LOCATION:-asia-southeast2}
+    UPLOADER_BQ_LOG_DATASET_PREFIX: ${CDC_BQ_LOG_DATASET_PREFIX:-log__}
+    MERGER_BQ_PROJECT_ID: ${GCP_PROJECT_ID:-xz12321}
+    DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+    # ADC from this repo's .config/gcloud (run `make gcloud-setup` once)
+    CLOUDSDK_CONFIG: /app/.config/gcloud
+  volumes:
+    - ./cdc/outputs:/app/outputs
+    - ./cdc/logs:/app/logs
+    - ./.config/gcloud:/app/.config/gcloud:ro
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "12321"
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  producer:
+    build:
+      context: ./producer
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    volumes:
+      - ./docker/producer/pg.json:/app/pg.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cdc-streamer:
+    <<: *cdc-common
+    build:
+      context: ./cdc
+      dockerfile: Dockerfile.streamer
+
+  cdc-uploader:
+    <<: *cdc-common
+    build:
+      context: ./cdc
+      dockerfile: Dockerfile.uploader
+    depends_on:
+      postgres:
+        condition: service_healthy
+      cdc-streamer:
+        condition: service_started
+
+  airflow:
+    build:
+      context: ./airflow
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: airflow standalone
+    environment:
+      PYTHONPATH: /app
+      AIRFLOW_HOME: /opt/airflow
+      AIRFLOW__CORE__DAGS_FOLDER: /app/dags
+      AIRFLOW__CORE__PLUGINS_FOLDER: /app/plugins
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Jakarta
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:12321@postgres:5432/airflow
+      AIRFLOW_CONN_PG_CDC: postgresql+psycopg2://airflow:12321@postgres:5432/cdc
+      AIRFLOW_CONN_PG_METABASE: postgresql+psycopg2://metabase:12321@postgres:5432/metabase
+      AIRFLOW_CONN_PG_DUMMYDB: postgresql+psycopg2://dummy:12321@postgres:5432/dummydb
+      OUTPUT_DIR: /opt/airflow/output
+      GCS_BUCKET: ${GCS_BUCKET:-xz12321-demo}
+      BQ_PROJECT_ID: ${GCP_PROJECT_ID:-xz12321}
+      BQ_DATASET_ID: ${BQ_DATASET_ID:-datalake}
+      BQ_DATASET_LOCATION: ${GCP_LOCATION:-asia-southeast2}
+      CDC__STREAM_FILEWRITER_ALL_FILE_MAX_OPENED_TIME_S: 600
+      CDC__STREAM_FILEWRITER_NO_MESSAGE_WAIT_TIME_S: 600
+      CDC__MERGER_THREADS: 10
+      CDC__MERGER_TARGET_CONN_IDS: pg_dummydb,pg_metabase
+      CDC__BQ_LOG_DATASET_PREFIX: ${CDC_BQ_LOG_DATASET_PREFIX:-log__}
+      CDC__VALIDATION_INITIAL_ROUND_PRECISION: 9
+      # ADC from this repo's .config/gcloud (run `make gcloud-setup` once)
+      CLOUDSDK_CONFIG: /opt/airflow/.config/gcloud
+    ports:
+      - "${AIRFLOW_PORT:-8080}:8080"
+    volumes:
+      - ./airflow:/app
+      - /app/.venv
+      - ./.config/gcloud:/opt/airflow/.config/gcloud:ro
+      - airflow_output:/opt/airflow/output
+      - airflow_logs:/opt/airflow/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  metabase:
+    image: metabase/metabase:v0.65.9.2
+    restart: unless-stopped
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: postgres
+      MB_DB_PORT: 5432
+      MB_DB_DBNAME: metabase
+      MB_DB_USER: metabase
+      MB_DB_PASS: "12321"
+      MB_ANON_TRACKING_ENABLED: "false"
+      MB_SITE_NAME: "XZ2 Demo (Local)"
+      MB_JETTY_HOST: 0.0.0.0
+      MB_JETTY_PORT: 3000
+    ports:
+      - "${METABASE_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  airflow_output:
+  airflow_logs:

@@ -1,15 +1,15 @@
-from airflow.hooks.base import BaseHook
-from apiclient import discovery
-from google.oauth2 import service_account
+import google.auth
+from airflow.sdk import BaseHook
+from googleapiclient import discovery
 
-GSHEET_SCOPES_READ = ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/spreadsheets.readonly']
+GSHEET_SCOPES_READ = ['https://www.googleapis.com/auth/spreadsheets.readonly']
 
 
 class GSheetHook(BaseHook):
-    def __init__(self, sa_filename: str):
+    def __init__(self):
         super().__init__()
 
-        creds = service_account.Credentials.from_service_account_file(sa_filename, scopes=GSHEET_SCOPES_READ)
+        creds, _ = google.auth.default(scopes=GSHEET_SCOPES_READ)
         self.service = discovery.build('sheets', 'v4', credentials=creds)
 
     def fetch_rows(self, id: str, sheet: str, range: str) -> str:

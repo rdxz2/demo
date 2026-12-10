@@ -8,7 +8,6 @@ def transform_daily_cc_usage(gcs_filename: str, cols: dict[str, BigQueryDataType
     from datetime import timedelta
     from io import StringIO
 
-    from config.settings import SA_FILENAME
     from plugins.hooks.gcs import GCSHook
     from plugins.constants.gsheet import GSHEET_EPOCH
 
@@ -18,7 +17,7 @@ def transform_daily_cc_usage(gcs_filename: str, cols: dict[str, BigQueryDataType
     logger.info(f'cols: {cols}')
     gcs_bucket, gcs_filename = gcs_filename.split('/', 1)
 
-    gcs_hook = GCSHook(SA_FILENAME)
+    gcs_hook = GCSHook()
 
     # Download the file
     rows = list(csv.reader(gcs_hook.download_to_memory(gcs_bucket, gcs_filename).decode('utf-8').splitlines()))

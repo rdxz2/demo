@@ -1,6 +1,5 @@
-from airflow import DAG
-from airflow.operators.python import PythonOperator
-from airflow.utils.task_group import TaskGroup
+from airflow.providers.standard.operators.python import PythonOperator
+from airflow.sdk import DAG, TaskGroup
 from datetime import datetime, timezone
 
 from config.settings import CDC__MERGER_TARGET_CONN_IDS
@@ -23,7 +22,6 @@ with DAG(
                     'conn_id': conn_id,
                     'cutoff_ts': datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0),
                 },
-                provide_context=True,
             )
 
             task_validate_log = PythonOperator(
@@ -32,7 +30,6 @@ with DAG(
                 op_kwargs={
                     'conn_id': conn_id,
                 },
-                provide_context=True,
             )
 
             task_merge >> task_validate_log

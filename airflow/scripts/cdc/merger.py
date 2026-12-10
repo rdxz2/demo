@@ -8,9 +8,9 @@ from google.api_core.exceptions import NotFound
 from google.cloud import bigquery
 from queue import Queue, Empty
 from textwrap import dedent
-from utill.my_string import generate_random_string
+from utill.string import generate_random_string
 
-from config.settings import SA_FILENAME, BQ_PROJECT_ID, BQ_DATASET_LOCATION, CDC__MERGER_THREADS, CDC__BQ_LOG_DATASET_PREFIX
+from config.settings import BQ_PROJECT_ID, BQ_DATASET_LOCATION, CDC__MERGER_THREADS, CDC__BQ_LOG_DATASET_PREFIX
 from plugins.constants.conn import CONN_ID_PG_CDC
 from plugins.hooks.bigquery import BigQueryHook
 
@@ -33,7 +33,7 @@ class Merger:
         self.db_cursor = self.db_conn.cursor()
         self.db_name = postgres_hook_db.get_connection(conn_id).schema
 
-        bigquery_hook = BigQueryHook(SA_FILENAME)
+        bigquery_hook = BigQueryHook()
         self.bq_client = bigquery_hook.get_conn()
 
         # Create dataset if not exists

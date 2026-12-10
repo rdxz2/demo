@@ -123,6 +123,7 @@ celerybeat.pid
 
 # Environments
 .env*
+!.env.example
 !.env*.template
 !.env*.j2
 .venv
@@ -165,6 +166,6 @@ cython_debug/
 
 outputs/
 logs/
-secrets/
 
-.ansible/
+# gcloud CLI and ADC credentials for this repo (scripts/gcloud-setup.sh)
+.config/

@@ -1,12 +1,14 @@
-from airflow.hooks.base import BaseHook
+from airflow.sdk import BaseHook
+from google.cloud import storage
+
+from config.settings import BQ_PROJECT_ID
 
 
 class GCSHook(BaseHook):
-    def __init__(self, sa_filename: str):
+    def __init__(self, project_id: str | None = None):
         super().__init__()
 
-        from google.cloud import storage
-        self.storage_client = storage.Client.from_service_account_json(sa_filename)
+        self.storage_client = storage.Client(project=project_id or BQ_PROJECT_ID)
 
     def download_to_memory(self, gcs_bucket: str, gcs_filename: str) -> bytes:
         storage_bucket = self.storage_client.bucket(gcs_bucket)

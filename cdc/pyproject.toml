@@ -1,0 +1,17 @@
+[project]
+name = "cdc"
+version = "0.1.0"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "google-cloud-bigquery",
+    "google-cloud-bigquery-storage",
+    "grpcio-tools",
+    "loguru",
+    "protobuf",
+    "psycopg2-binary",
+    "pydantic",
+    "pydantic-settings",
+    "python-dateutil",
+    "python-dotenv",
+    "requests",
+]

@@ -28,9 +28,8 @@ class Settings(BaseSettings):
 
     # Configure uploader
     UPLOADER_OUTPUT_DIR: Optional[str] = None  # Set on model_post_init
-    UPLOADER_SA_FILENAME: Optional[str] = 'sa.json'
-    UPLOADER_BQ_PROJECT_ID: str
-    UPLOADER_BQ_DATASET_LOCATION: str
+    UPLOADER_BQ_PROJECT_ID: str = 'xz12321'
+    UPLOADER_BQ_DATASET_LOCATION: str = 'asia-southeast2'
     UPLOADER_BQ_LOG_DATASET_PREFIX: Optional[str] = 'log__'
     UPLOADER_THREADS: Optional[int] = 10
     UPLOADER_FILE_POLL_INTERVAL_S: Optional[int] = 1
@@ -39,8 +38,7 @@ class Settings(BaseSettings):
 
     # Configure merger
     MERGER_OUTPUT_DIR: Optional[str] = None  # Set on model_post_init
-    MERGER_SA_FILENAME: Optional[str] = 'sa.json'
-    MERGER_BQ_PROJECT_ID: str
+    MERGER_BQ_PROJECT_ID: str = 'xz12321'
 
     # # Configure PG to BQ
     # PGTOBQ_OUTPUT_DIR: str = f'outputs/{NAME}/bqtobq'

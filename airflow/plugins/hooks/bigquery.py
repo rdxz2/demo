@@ -3,19 +3,20 @@ import logging
 import humanize
 
 from google.cloud import bigquery
-from airflow.hooks.base import BaseHook
+from airflow.sdk import BaseHook
 from google.api_core.exceptions import NotFound
 
+from config.settings import BQ_PROJECT_ID
 from plugins.constants.bigquery import BigQueryDataType, LoadStrategy
 
 logger = logging.getLogger(__name__)
 
 
 class BigQueryHook(BaseHook):
-    def __init__(self, sa_filename: str):
+    def __init__(self, project_id: str | None = None):
         super().__init__()
 
-        self.bq_client = bigquery.Client.from_service_account_json(sa_filename)
+        self.bq_client = bigquery.Client(project=project_id or BQ_PROJECT_ID)
 
     def get_conn(self) -> bigquery.Client:
         return self.bq_client

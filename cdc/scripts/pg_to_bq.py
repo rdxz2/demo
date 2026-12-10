@@ -27,8 +27,6 @@ dotenv.load_dotenv()
 if os.environ['DEBUG'] == '1':
     logging.basicConfig(level=logging.DEBUG)
 
-SA_FILENAME = os.environ['SA_FILENAME']
-
 CDC_DB_HOST = os.environ['CDC_DB_HOST']
 CDC_DB_PORT = int(os.environ['CDC_DB_PORT'])
 CDC_DB_USER = os.environ['CDC_DB_USER']
@@ -178,7 +176,7 @@ def main(pg_table_fqn: str, force: bool):
     # Translate into BQ schema
     bq_cols = [bigquery.SchemaField(name=column_name, field_type=MAP__PG_DTYPE__BQ_DTYPE.get(data_type, 'STRING')) for column_name, data_type in pg_cols.items()]
 
-    bq_client = bigquery.Client.from_service_account_json(SA_FILENAME)
+    bq_client = bigquery.Client(project=BQ_PROJECT_ID)
 
     # Create or rename table
     try:
@@ -206,7 +204,7 @@ def main(pg_table_fqn: str, force: bool):
     logger.info(f'Downloaded PG table {pg_table_fqn} to {output_filename}')
 
     # Stream compress & upload to GCS
-    storage_client = storage.Client.from_service_account_json(SA_FILENAME)
+    storage_client = storage.Client(project=BQ_PROJECT_ID)
     bucket = storage_client.bucket(GCS_BUCKET)
     gcs_dirname = f'{pg_table_fqn}/{now_ts}'
     q = Queue(maxsize=PGTOBQ_UPLOAD_QUEUE_MAX_SIZE)  # Prevent high disk usage

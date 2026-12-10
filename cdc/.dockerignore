@@ -1,7 +1,11 @@
-__pycache__
+__pycache__/
+.venv/
+.config/
 
 outputs/
+output/
 logs/
+secrets/
 
 *.json
 

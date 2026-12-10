@@ -1,7 +1,6 @@
-from airflow import DAG
-from airflow.operators.empty import EmptyOperator
-from airflow.operators.python import PythonOperator
-from airflow.utils.task_group import TaskGroup
+from airflow.providers.standard.operators.empty import EmptyOperator
+from airflow.providers.standard.operators.python import PythonOperator
+from airflow.sdk import DAG, TaskGroup
 from datetime import datetime
 
 from config.settings import GCS_BUCKET, GSHEET__TARGETS_DAILY_CC_USAGE
@@ -36,7 +35,6 @@ with DAG(
                     'gcs_filename': "{{{{ task_instance.xcom_pull(task_ids='{}', key='gcs_filename') }}}}".format(task_gsheet_to_gcs.task_id),
                     'cols': target['bq_table']['cols'],
                 },
-                provide_context=True,
             )
 
             task_gcs_to_bq = GCSToBigQueryOperator(

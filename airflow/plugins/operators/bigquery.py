@@ -1,8 +1,7 @@
 import logging
 
-from airflow.models import BaseOperator
+from airflow.sdk import BaseOperator
 
-from config.settings import SA_FILENAME
 from plugins.constants.bigquery import BigQueryDataType, LoadStrategy
 from plugins.hooks.bigquery import BigQueryHook
 
@@ -35,5 +34,5 @@ class GCSToBigQueryOperator(BaseOperator):
     def execute(self, context):
         gcs_filename = context['task_instance'].xcom_pull(task_ids=self.xcom_task_id, key='gcs_filename')
 
-        bigquery_hook = BigQueryHook(SA_FILENAME)
+        bigquery_hook = BigQueryHook()
         bigquery_hook.load_from_gcs(gcs_filename, self.bq_table_fqn, self.cols, self.partition_col, self.cluster_cols, self.load_strategy)

@@ -36,7 +36,7 @@ class Merger:
         self.cursor = self.conn.cursor(cursor_factory=psycopg2.extras.ReplicationCursor)
         logger.debug(f'Connected to db: {settings.STREAMER_DB_NAME}')
 
-        self.bq_client = bigquery.Client.from_service_account_json(settings.MERGER_SA_FILENAME)
+        self.bq_client = bigquery.Client(project=settings.MERGER_BQ_PROJECT_ID)
         self.dataset_id_log = f'{settings.UPLOADER_BQ_LOG_DATASET_PREFIX}{settings.STREAMER_DB_NAME}'
 
         # Create migration table if not exists

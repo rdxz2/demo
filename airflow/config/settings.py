@@ -6,15 +6,13 @@ from plugins.constants.bigquery import BigQueryDataType, LoadStrategy
 
 load_dotenv()
 
-SA_FILENAME = os.environ['SA_FILENAME']
-
 OUTPUT_DIR = os.environ['OUTPUT_DIR']
 
 GCS_BUCKET = os.environ['GCS_BUCKET']
 
-BQ_PROJECT_ID = os.environ['BQ_PROJECT_ID']
+BQ_PROJECT_ID = os.environ.get('BQ_PROJECT_ID', 'xz12321')
 BQ_DATASET_ID = os.environ['BQ_DATASET_ID']
-BQ_DATASET_LOCATION = os.environ['BQ_DATASET_LOCATION']
+BQ_DATASET_LOCATION = os.environ.get('BQ_DATASET_LOCATION', 'asia-southeast2')
 
 # <<----- START: CDC related
 
@@ -40,7 +38,7 @@ GSHEET__TARGETS_DAILY_CC_USAGE = [
             'range': 'A2:J1000',
         },
         'bq_table': {
-            'fqn': 'xz2-demo.datalake.gsheet__daily_far',
+            'fqn': f'{BQ_PROJECT_ID}.datalake.gsheet__daily_far',
             'cols': {
                 'year': BigQueryDataType.INTEGER,
                 'month': BigQueryDataType.INTEGER,
@@ -66,7 +64,7 @@ GSHEET__TARGETS_DAILY_CC_USAGE = [
             'range': 'A2:J1000',
         },
         'bq_table': {
-            'fqn': 'xz2-demo.datalake.gsheet__daily_rd',
+            'fqn': f'{BQ_PROJECT_ID}.datalake.gsheet__daily_rd',
             'cols': {
                 'year': BigQueryDataType.INTEGER,
                 'month': BigQueryDataType.INTEGER,

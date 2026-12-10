@@ -67,8 +67,8 @@ class Uploader:
     """
 
     def __init__(self) -> None:
-        self.bq_client = bigquery.Client.from_service_account_json(settings.UPLOADER_SA_FILENAME)
-        self.write_client = bigquery_storage_v1.BigQueryWriteClient.from_service_account_json(settings.UPLOADER_SA_FILENAME)
+        self.bq_client = bigquery.Client(project=settings.UPLOADER_BQ_PROJECT_ID)
+        self.write_client = bigquery_storage_v1.BigQueryWriteClient()
         self.dataset_id_log = f'{settings.UPLOADER_BQ_LOG_DATASET_PREFIX}{settings.STREAMER_DB_NAME}'
         self.dataset_id_main = settings.STREAMER_DB_NAME
         # self.append_rows_streams: dict[str, writer.AppendRowsStream] = {}
