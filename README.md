@@ -1,166 +1,150 @@
-# Hello
+# Data Platform Demo
 
-My name is Richard and I am a data engineer working with ELT pipelines and infrastructure on daily-basis.
+A self-contained, end-to-end data engineering portfolio project built by **Richard Dharmawan** ([rdxz2.github.io](https://rdxz2.github.io/)).
 
-This demo project will showcase my various capabilities and understanding as a data engineer:
+It implements a lending data platform from scratch: a Postgres OLTP workload simulator streams changes through a **custom-built logical replication CDC engine** into **BigQuery**, orchestrated and validated by **Airflow 3**, with **Metabase** for BI.
 
-- Advanced programming skill and packaging using **Python**.
-- OLTP, database management and WAL log streaming using **PostgreSQL**.
-- OLAP, datawarehouse management and data transformation using **BigQuery** and **dbt**.
-- Data visualization using **Metabase**, including self-hosted service and management.
-- Data orchestration and scheduling using **Airflow**, including self-hosted service and management.
-- Containerization using **Docker**.
-- CI/CD utilizing **GHA** and **Ansible**.
-- Third-party library usage with **Discord**.
-- Infrastructure management on top of **GCP**.
+---
 
-Table of contents
+## Architecture
 
-- [Hello](#hello)
-- [What is this project?](#what-is-this-project)
-- [Part 1 Producer](#part-1-producer)
-- [Part 2 CDC](#part-2-cdc)
-  - [Part 2a Streamer](#part-2a-streamer)
-  - [Part 2b Uploader](#part-2b-uploader)
-  - [Part 3c Merger](#part-3c-merger)
-- [Part 3 Airflow](#part-3-airflow)
-  - [Part 3a Public data](#part-3a-public-data)
-  - [Part 3b dbt](#part-3b-dbt)
-- [Part 4 Metabase](#part-4-metabase)
-- [Part xx Deployment workflow](#part-xx-deployment-workflow)
-- [Appendix 1 Setup from scratch](#appendix-1-setup-from-scratch)
-  - [Setup Docker network](#setup-docker-network)
-  - [Setup PostgreSQL database](#setup-postgresql-database)
-    - [Create replication user](#create-replication-user)
-    - [Setup "dummy" application database, with replication](#setup-dummy-application-database-with-replication)
-    - [Setup Metabase database, with replication](#setup-metabase-database-with-replication)
-  - [Setup CDC](#setup-cdc)
-- [Running container](#running-container)
-  - [Setup Airflow](#setup-airflow)
+```mermaid
+flowchart LR
+    subgraph Local["Local Docker Compose Stack"]
+        P["producer<br/>(user, loan, repayment)"]
+        PG[("PostgreSQL 17<br/>wal_level=logical<br/>dummydb · metabase · airflow · cdc")]
+        CS["cdc-streamer<br/>(pgoutput decoder · 3 threads)"]
+        CU["cdc-uploader<br/>(dynamic .proto · BQ Write API)"]
+        AF["Airflow 3.4.0<br/>(:8080 · LocalExecutor)"]
+        MB["Metabase<br/>(:3000)"]
 
-# What is this project?
+        P -->|"INSERT / UPDATE / DELETE"| PG
+        MB <-->|"app metadata"| PG
+        AF <-->|"Airflow & merger state"| PG
+        PG -->|"WAL (pgoutput slot)"| CS
+        CS -->|"JSONL files<br/>stream/ → upload/"| CU
+    end
 
-This project is about utilizing various well-known technologies in the data engineering field. It is composed of Python scripts, shell scripts, YAML configurations, and SQL queries throughout different products. The goal is to get those things tied up and synergize with each other, solving common business questions: **_how do I store all of these messy data coming from various sources into a single place, get business insights and act based on it?_**
+    subgraph GCP["Google Cloud (asia-southeast2)"]
+        GS["Google Sheets"]
+        GCS[("Cloud Storage")]
+        BQLOG[("BigQuery Log Tables<br/>log__&lt;db&gt;.&lt;schema&gt;__&lt;table&gt;")]
+        BQMAIN[("BigQuery Merged Tables<br/>&lt;db&gt;.&lt;schema&gt;__&lt;table&gt;")]
+        BQDL[("BigQuery Datalake<br/>datalake.*")]
+    end
 
-The project consists of different components and several flows, as described in the image below.
+    CU -->|"Storage Write API (_default)"| BQLOG
+    AF -->|"cdc_merger DAG<br/>(merge → validate_log)"| BQLOG
+    BQLOG -->|"daily merge"| BQMAIN
+    GS -->|"gsheet_to_bq DAG"| GCS
+    GCS -->|"transform & load"| BQDL
+    BQMAIN -.->|"BI queries"| MB
+```
 
-_[image placeholder]_
+---
 
-This readme file will explains all of the running components and how all of them relate to each other.
+## Components
 
-# Part 1 Producer
+### 1. OLTP Load Simulator (`producer/`)
+A multiprocessing Python generator that creates and continuously mutates three lending tables in Postgres (`dummydb`):
+- `public.user` — inserts, login updates, soft-deletes, hard-deletes
+- `public.loan` — disbursements tied to active users
+- `public.repayment` — payments and `is_paid_off` transitions
 
-# Part 2 CDC
+Throughput is tunable via environment variables (`PRODUCER_RATE`, `PRODUCER_WORKERS`, `PRODUCER_BATCH_SIZE`) or CLI flags, allowing controlled load and latency testing against the CDC pipeline.
 
-CDC (Change Data Capture)
+### 2. Custom CDC Engine (`cdc/`)
+Built without Debezium or managed CDC connectors to keep full control over protocol parsing, batching, and schema evolution:
 
-## Part 2a Streamer
+- **Streamer (`cdc/streamer.py` + `cdc/decoder.py`)**
+  - Hand-written binary parser for PostgreSQL's `pgoutput` logical replication protocol (`Begin`, `Relation`, `Insert`, `Update`, `Delete`, `Truncate`).
+  - Runs 3 threads: *streamer* (reads WAL into a bounded queue), *consumer* (decodes messages and writes per-table JSONL files in `outputs/<db>/stream/`), and *monitor* (logs replication lag).
+  - Moves closed files to `outputs/<db>/upload/` **before** sending flush LSN feedback (`send_feedback`) to Postgres, guaranteeing **at-least-once** delivery.
+- **Uploader (`cdc/uploader.py`)**
+  - Polls `upload/`, groups files by table, and uploads concurrently via a thread pool.
+  - Dynamically generates and compiles a `.proto` schema per table at runtime using `grpc_tools.protoc`, prepends CDC metadata columns (`__m_*`, `__tx_*`), and streams rows via the **BigQuery Storage Write API** (`_default` stream).
+  - Auto-creates log tables partitioned on `__tx_commit_ts` and evolves BigQuery schemas automatically when new source columns appear.
+  - Sends operational alerts to Discord when `DISCORD_WEBHOOK_URL` is configured.
 
-## Part 2b Uploader
+### 3. Orchestration & Batch Pipelines (`airflow/`)
+Runs **Airflow 3.4.0** (`LocalExecutor`, `airflow standalone`) with two DAGs:
+- **`cdc_merger`** (daily at `07:00`): For each configured source connection, merges append-only BigQuery log tables (`log__<db>.<schema>__<table>`) into current-state tables (`<db>.<schema>__<table>`), tracking merge watermarks in Postgres (`cdc` database, `public.merger`), followed by `validate_log` to verify log-to-target consistency.
+- **`gsheet_to_bq`** (hourly `07:00–22:00`): Extracts Google Sheets ranges to GCS, runs a Python transformation step, and loads partitioned/clustered tables into BigQuery (`datalake.*`).
 
-## Part 3c Merger
+### 4. BI Layer (`metabase`)
+Self-hosted **Metabase** (`v0.65.9.2`) backed by PostgreSQL (`metabase` database). Its database is also bootstrapped with a logical replication publication/slot and a DDL event trigger (`tg__create_table__set_replica_identity_full`) so tables without primary keys automatically receive `REPLICA IDENTITY FULL`.
 
-# Part 3 Airflow
+---
 
-## Part 3a Public data
+## Key Engineering Decisions
 
-## Part 3b dbt
+| Area | Decision | Why |
+|---|---|---|
+| **Delivery semantics** | Send Postgres flush LSN only after moving closed files to `upload/`; delete leftover `stream/` files on restart | Guarantees at-least-once delivery; duplicates are resolved idempotently during the BigQuery merge step. |
+| **Protobuf serialization** | Compile per-table `.proto` at runtime with every field marked `optional` | Prevents proto3 default values (`0`, `false`, `""`) from being omitted and serialized as `NULL` in BigQuery. |
+| **BigQuery ingestion** | Storage Write API (`_default` stream) into partitioned log tables | Lower latency and cost than streaming inserts, while keeping raw change history for replay and audit. |
+| **Schema evolution** | Inspect `pgoutput` `Relation` messages + Postgres catalog, alter BigQuery table on new columns | Handles additive source schema changes without manual intervention or pipeline downtime. |
+| **GCP credentials** | Local Application Default Credentials (`.config/gcloud` via `make gcloud-setup`) | No long-lived service account JSON key files checked in or mounted. |
 
-# Part 4 Metabase
+---
 
-# Part xx Deployment workflow
+## Current Status & Known Gaps
 
-# Appendix 1 Setup from scratch
+In the spirit of keeping this repo honest about what is production-ready vs. in progress:
+- **Two merger designs exist**: Airflow's `cdc_merger` DAG is the active batch merger. `cdc/merger.py` is an unfinished prototype for a standalone streaming merger (`merge()` is currently a stub) and is not wired into Docker Compose.
+- **Metabase CDC is half-wired**: `docker/postgres/init.sql` creates the `metabase` publication/slot and Airflow's `CDC__MERGER_TARGET_CONN_IDS` includes `pg_metabase`, but `docker-compose.yaml` currently runs `cdc-streamer` and `cdc-uploader` for `dummydb` only.
+- **Not yet added**: A `dbt` modeling layer (Bronze → Silver → Gold) on top of the merged BigQuery tables, and an automated test suite.
 
-This section will show all the commands needs to build the project from scratch. Although most of the deployment process can be automated, we need some knowledge on what the automation scripts is actually doing in the background, which can be learnt through manual executions.
+---
 
-## Setup Docker network
+## Quickstart
+
+### Prerequisites
+- Docker & Docker Compose
+- `gcloud` CLI (authenticated against a GCP project with BigQuery and GCS enabled)
+- `uv` (optional, only if running Python services outside Docker)
+
+### Run the full stack locally
 
 ```sh
-docker network create demo
+# 1. One-time GCP ADC login (stored in ./.config/gcloud, isolated from ~/.config/gcloud)
+make gcloud-setup
+
+# 2. Optional: customize GCP project, region, ports, or producer rate
+cp .env.example .env
+
+# 3. Build and start all services (postgres, producer, cdc-streamer, cdc-uploader, airflow, metabase)
+make up
 ```
 
-## Setup PostgreSQL database
+Once running:
+- **Airflow UI**: `http://localhost:8080` (local `SimpleAuthManager` with all-admins enabled)
+- **Metabase UI**: `http://localhost:3000`
+- **PostgreSQL**: `localhost:5432`
 
-In this project, we will do a one-time only PostgreSQL database setup, hence there is no automation process on doing this.
+### Run individual components with `uv`
 
-Create container.
+Each Python component is self-contained (Python 3.14, managed with `uv`):
 
 ```sh
-docker volume create demo-pg
-docker run --name demo-pg -d -p 40000:5432 -e POSTGRES_PASSWORD=12321 -v demo-pg:/var/lib/postgresql/data --network demo postgres:17
-docker exec -it demo-pg psql -U postgres
+cd producer && uv sync --frozen && uv run python producer.py --rate 10 --workers 2
+cd cdc      && uv sync --frozen && uv run python streamer.py   # or uploader.py
+cd airflow  && uv sync --frozen && PYTHONPATH=. uv run airflow standalone
 ```
 
-Change WAL level into logical.
+---
 
-```sql
-alter system set wal_level = logical;
+## Repository Structure
+
+```text
+.
+├── producer/          # Multiprocessing OLTP load simulator (user, loan, repayment)
+├── cdc/               # Custom Postgres pgoutput CDC (streamer, decoder, uploader, WIP merger)
+├── airflow/           # Airflow 3.4.0 DAGs (cdc_merger, gsheet_to_bq), custom hooks/operators
+├── docker/
+│   └── postgres/      # init.sql: roles, DBs, publications/slots, REPLICA IDENTITY trigger
+├── metabase/          # Metabase helper SQL and notes
+├── scripts/           # gcloud-setup.sh (repo-scoped ADC setup)
+├── docker-compose.yaml
+└── Makefile
 ```
-
-Restart container to load new config.
-
-```sh
-docker restart demo-pg
-```
-
-Verify new config loaded.
-
-```sh
-docker exec -it demo-pg psql -U postgres -c "show wal_level"  # Should print logical
-```
-
-### Create replication user
-
-```sh
-docker exec -it demo-pg psql -U postgres
-```
-
-```sql
-create user repl with password '12321' login replication;
-```
-
-### Setup "dummy" application database, with replication
-
-```sh
-docker exec -it demo-pg psql -U postgres
-```
-
-```sql
-create user dummy with password '12321' login;
-create database dummydb owner dummy;
-
-\c dummydb
-create publication "repl" for all tables;
-select pg_create_logical_replication_slot('repl_dummydb', 'pgoutput');  -- Name must be unique across DB instance
-
--- Create cdc schema to serve cdc merger's metadata
-create schema cdc authorization repl;
-```
-
-### Setup Metabase database, with replication
-
-```sh
-docker exec -it demo-pg psql -U postgres
-```
-
-```sql
-create user metabase with password '12321' login;
-create database metabasedb owner metabase;
-
-\c metabasedb
-create publication "repl" for all tables;
-select pg_create_logical_replication_slot('repl_metabasedb', 'pgoutput');  -- Name must be unique across DB instance
-```
-
-## Setup CDC
-
-# Running container
-
-```sh
-docker run -d --name=demo-producer -v /home/ubuntu/repos/demo/producer/pg.json:/app/pg.json --network demo demo-producer:0.0.1
-docker run -d --name=demo-streamer -v /home/ubuntu/repos/demo/cdc/outputs:/app/outputs -v /home/ubuntu/repos/demo/cdc/logs:/app/logs -v /home/ubuntu/repos/demo/cdc/ageless-aura-462704-t4-a13ab9de1b8a-cdc.json:/app/sa.json -v /home/ubuntu/repos/demo/cdc/.env.dummydb:/app/.env --network demo demo-streamer:0.0.1
-docker run -d --name=demo-uploader -v /home/ubuntu/repos/demo/cdc/outputs:/app/outputs -v /home/ubuntu/repos/demo/cdc/logs:/app/logs -v /home/ubuntu/repos/demo/cdc/ageless-aura-462704-t4-a13ab9de1b8a-cdc.json:/app/sa.json -v /home/ubuntu/repos/demo/cdc/.env.dummydb:/app/.env --network demo demo-uploader:0.0.1
-```
-
-## Setup Airflow
