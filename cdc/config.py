@@ -14,6 +14,13 @@ class Settings(BaseSettings):
     STREAMER_PUBLICATION_NAME: str
     STREAMER_REPLICATION_SLOT_NAME: str
 
+    # Configure CDC metadata database (for migrations)
+    CDC_DB_HOST: Optional[str] = None
+    CDC_DB_PORT: Optional[int] = None
+    CDC_DB_USER: Optional[str] = None
+    CDC_DB_PASS: Optional[str] = None
+    CDC_DB_NAME: str = 'cdc'
+
     LOG_DIR: Optional[str] = None  # Set on model_post_init
 
     # Configure streamer
@@ -53,6 +60,14 @@ class Settings(BaseSettings):
     SENTRY_RELEASE: Optional[str] = None
 
     def model_post_init(self, context):
+        if self.CDC_DB_HOST is None:
+            self.CDC_DB_HOST = self.STREAMER_DB_HOST
+        if self.CDC_DB_PORT is None:
+            self.CDC_DB_PORT = self.STREAMER_DB_PORT
+        if self.CDC_DB_USER is None:
+            self.CDC_DB_USER = self.STREAMER_DB_USER
+        if self.CDC_DB_PASS is None:
+            self.CDC_DB_PASS = self.STREAMER_DB_PASS
         if self.LOG_DIR is None:
             self.LOG_DIR = f'logs/{self.STREAMER_DB_NAME}'
         if self.STREAM_OUTPUT_DIR is None:

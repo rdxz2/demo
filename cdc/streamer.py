@@ -289,6 +289,45 @@ if __name__ == '__main__':
     # Clear stream output directory
     [os.remove(file) for file in glob.glob(f'{settings.STREAM_OUTPUT_DIR}/*.json')]
 
+    # Run CDC metadata database migrations
+    migrations_dir = os.path.join(os.path.dirname(__file__), 'migrations', 'cdc')
+    migration_files = sorted(glob.glob(os.path.join(migrations_dir, '*.sql')))
+    if migration_files:
+        mig_conn = psycopg2.connect(
+            host=settings.CDC_DB_HOST,
+            port=settings.CDC_DB_PORT,
+            user=settings.CDC_DB_USER,
+            password=settings.CDC_DB_PASS,
+            database=settings.CDC_DB_NAME,
+            application_name=f'cdc-streamer-migrations-{settings.STREAMER_DB_NAME}',
+        )
+        try:
+            with mig_conn.cursor() as mig_cursor:
+                mig_cursor.execute(
+                    '''
+                    CREATE TABLE IF NOT EXISTS public.migration (
+                        file_name VARCHAR(255) PRIMARY KEY NOT NULL,
+                        applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    '''
+                )
+                mig_conn.commit()
+
+                mig_cursor.execute('SELECT file_name FROM public.migration;')
+                applied_migrations = {file_name for file_name, in mig_cursor.fetchall()}
+
+                for migration_path in migration_files:
+                    file_name = os.path.basename(migration_path)
+                    if file_name in applied_migrations:
+                        continue
+                    with open(migration_path, 'r') as f:
+                        mig_cursor.execute(f.read())
+                    mig_cursor.execute('INSERT INTO public.migration (file_name) VALUES (%s);', (file_name,))
+                    mig_conn.commit()
+                    logger.info(f'Applied CDC migration: {file_name}')
+        finally:
+            mig_conn.close()
+
     # Run the streamer
     logger.info('Starting cdc streamer...')
     streamer = LogicalReplicationStreamer(host=settings.STREAMER_DB_HOST, port=settings.STREAMER_DB_PORT, user=settings.STREAMER_DB_USER, password=settings.STREAMER_DB_PASS, database=settings.STREAMER_DB_NAME)
