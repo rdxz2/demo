@@ -262,7 +262,7 @@ class LogicalReplicationStreamer:
                 if (self.now - self.latest_msg_ts).total_seconds() > settings.STREAM_NO_MESSAGE_REPORT_INTERVAL_S and (self.now - latest_no_msg_print_ts).total_seconds() > settings.STREAM_NO_MESSAGE_REPORT_INTERVAL_S:
                     logger.warning(f'No message for {(self.now - self.latest_msg_ts).total_seconds()} seconds')
                     latest_no_msg_print_ts = self.now
-                time.sleep(1)
+                time.sleep(settings.STREAM_DELAY_PRINT_INTERVAL_S)
         except Exception as e:
             t = traceback.format_exc()
             logger.error(f'Error in monitor thread: {e}\n{t}')
