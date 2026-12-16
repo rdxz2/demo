@@ -290,7 +290,7 @@ if __name__ == '__main__':
     [os.remove(file) for file in glob.glob(f'{settings.STREAM_OUTPUT_DIR}/*.json')]
 
     # Run CDC metadata database migrations
-    migrations_dir = os.path.join(os.path.dirname(__file__), 'migrations', 'cdc')
+    migrations_dir = os.path.join(os.path.dirname(__file__), 'migrations')
     migration_files = sorted(glob.glob(os.path.join(migrations_dir, '*.sql')))
     if migration_files:
         mig_conn = psycopg2.connect(
