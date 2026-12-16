@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from loguru import logger
 from queue import Queue
 
-from common import send_message, generate_random_string
+from common import init_sentry, generate_random_string
 from config import settings
 from data import FileDescriptor, ReplicationMessage, TransactionEvent
 from decoder import Decoder, json_serializer
@@ -23,6 +23,7 @@ from decoder import Decoder, json_serializer
 if settings.DEBUG == 1:
     logging.basicConfig(level=logging.DEBUG)
 logger.add(os.path.join(settings.LOG_DIR, f'{os.path.basename(__file__)}.log'), rotation='00:00', retention='7 days', level='INFO')
+init_sentry('cdc-streamer')
 
 
 class LogicalReplicationStreamer:
@@ -102,7 +103,6 @@ class LogicalReplicationStreamer:
             self.cursor.consume_stream(self.put_message_to_queue)
         except Exception as e:
             t = traceback.format_exc()
-            send_message(f'_CDC Streamer [{settings.STREAMER_DB_NAME}]_ streamer error: **{type(e)}: {e}**\n```{t}```')
             logger.error(f'Error in streamer thread: {e}\n{t}')
             self.exception_event.set()
             raise e
@@ -162,7 +162,6 @@ class LogicalReplicationStreamer:
 
         except Exception as e:
             t = traceback.format_exc()
-            send_message(f'_CDC Streamer [{settings.STREAMER_DB_NAME}]_ consumer error: **{type(e)}: {e}**\n```{t}```')
             logger.error(f'Error in consumer thread: {e}\n{t}')
             self.exception_event.set()
         finally:
@@ -266,7 +265,6 @@ class LogicalReplicationStreamer:
                 time.sleep(1)
         except Exception as e:
             t = traceback.format_exc()
-            send_message(f'_CDC Streamer [{settings.STREAMER_DB_NAME}]_ monitor error: **{type(e)}: {e}**\n```{t}```')
             logger.error(f'Error in monitor thread: {e}\n{t}')
             self.exception_event.set()
             raise e

@@ -10,7 +10,9 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 import psycopg
+import sentry_sdk
 from loguru import logger
+from sentry_sdk.integrations.loguru import LoggingLevels, LoguruIntegration
 
 LOAN_DURATION_CHOICES = [n * 30 for n in range(1, 13)]  # 1 ~ 12 months
 CENT = Decimal('0.01')
@@ -24,6 +26,27 @@ METRICS = (
     'loan_paid_off',
 )
 METRIC_IDX = {name: i for i, name in enumerate(METRICS)}
+
+
+def init_sentry() -> None:
+    dsn = os.environ.get('SENTRY_DSN')
+    if not dsn:
+        return
+    env = os.environ.get('SENTRY_ENVIRONMENT', 'development')
+    sentry_sdk.init(
+        dsn=dsn,
+        environment=env,
+        release=os.environ.get('SENTRY_RELEASE') or None,
+        traces_sample_rate=1.0 if env != 'production' else 0.1,
+        integrations=[
+            LoguruIntegration(
+                level=LoggingLevels.INFO.value,
+                breadcrumb_level=LoggingLevels.INFO.value,
+                event_level=LoggingLevels.ERROR.value,
+            ),
+        ],
+    )
+    sentry_sdk.set_tag('service', 'producer')
 
 
 def generate_random_string(length: int = 8, alphanum: bool = False) -> str:
@@ -344,6 +367,7 @@ def worker_loop(
 
     logger.remove()
     logger.add(sys.stderr, level='DEBUG' if debug else 'INFO')
+    init_sentry()
 
     conn = connect_pg(f'producer-worker-{worker_id}')
     interval = (1.0 / worker_rate) if worker_rate > 0 else 0.0
@@ -440,6 +464,7 @@ def main() -> None:
 
     logger.remove()
     logger.add(sys.stderr, level='DEBUG' if args.debug else 'INFO')
+    init_sentry()
 
     with connect_pg('producer-init') as conn:
         init_schema(conn)

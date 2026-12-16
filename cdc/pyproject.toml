@@ -14,4 +14,5 @@ dependencies = [
     "python-dateutil",
     "python-dotenv",
     "requests",
+    "sentry-sdk>=3.1.0",
 ]

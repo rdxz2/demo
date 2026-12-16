@@ -46,8 +46,11 @@ class Settings(BaseSettings):
     # PGTOBQ_GCS_BUCKET: str
     # PGTOBQ_GCS_BASE_PATH: str
 
-    # Configure alerts
+    # Configure alerts & observability
     DISCORD_WEBHOOK_URL: Optional[str] = None
+    SENTRY_DSN: Optional[str] = None
+    SENTRY_ENVIRONMENT: str = 'development'
+    SENTRY_RELEASE: Optional[str] = None
 
     def model_post_init(self, context):
         if self.LOG_DIR is None:

@@ -14,6 +14,9 @@ x-cdc-common: &cdc-common
     UPLOADER_BQ_LOG_DATASET_PREFIX: ${CDC_BQ_LOG_DATASET_PREFIX:-log__}
     MERGER_BQ_PROJECT_ID: ${GCP_PROJECT_ID:-xz12321}
     DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+    SENTRY_DSN: ${SENTRY_DSN:-}
+    SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
+    SENTRY_RELEASE: ${SENTRY_RELEASE:-}
     # ADC from this repo's .config/gcloud (run `make gcloud-setup` once)
     CLOUDSDK_CONFIG: /app/.config/gcloud
   volumes:
@@ -67,6 +70,9 @@ services:
       PRODUCER_SEED_USERS: ${PRODUCER_SEED_USERS:-20}
       PRODUCER_REPAYMENT_MIN_AGE_S: ${PRODUCER_REPAYMENT_MIN_AGE_S:-0}
       PRODUCER_STATS_INTERVAL_S: ${PRODUCER_STATS_INTERVAL_S:-10}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -118,6 +124,11 @@ services:
       CDC__MERGER_TARGET_CONN_IDS: pg_dummydb,pg_metabase
       CDC__BQ_LOG_DATASET_PREFIX: ${CDC_BQ_LOG_DATASET_PREFIX:-log__}
       CDC__VALIDATION_INITIAL_ROUND_PRECISION: 9
+      AIRFLOW__SENTRY__SENTRY_ON: "True"
+      AIRFLOW__SENTRY__SENTRY_DSN: ${SENTRY_DSN:-}
+      AIRFLOW__SENTRY__ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
+      AIRFLOW__SENTRY__RELEASE: ${SENTRY_RELEASE:-}
+      AIRFLOW__SENTRY__TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-1.0}
       # ADC from this repo's .config/gcloud (run `make gcloud-setup` once)
       CLOUDSDK_CONFIG: /opt/airflow/.config/gcloud
     ports:

@@ -57,7 +57,7 @@ Current gaps to keep in mind:
   - Prepends the `__m_*` / `__tx_*` metadata columns in `META_PG_COLUMNS`.
 - **merger.py** is unfinished: `merge()` ends in `pass`. It manages `cdc.merge_table` / `cdc.merge_history` through `cdc/migrations/*.sql`. Applied migrations are tracked in `cdc.migration`.
 - **config.py** holds a single pydantic `Settings` class, read from `.env` in the cwd and shared by all three services. `UPLOADER_BQ_PROJECT_ID` / `MERGER_BQ_PROJECT_ID` default to `xz12321` and `UPLOADER_BQ_DATASET_LOCATION` defaults to `asia-southeast2`. GCP clients use ADC.
-- Alerts go to Discord through `common.send_message` when `DISCORD_WEBHOOK_URL` is set.
+- Errors, logs, and traces go to Sentry via `common.init_sentry` when `SENTRY_DSN` is set. Non-error notifications can be sent to Discord through `common.send_message` when `DISCORD_WEBHOOK_URL` is set.
 - The modules import each other flat (`from config import settings`), so run them from inside `cdc/`.
 
 ### Airflow (`airflow/`)

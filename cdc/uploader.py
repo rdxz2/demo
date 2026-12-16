@@ -19,13 +19,14 @@ from loguru import logger
 from textwrap import dedent
 from typing import Any
 
-from common import send_message
+from common import init_sentry
 from config import settings
 
 # Configure logging
 if settings.DEBUG == 1:
     logging.basicConfig(level=logging.DEBUG)
 logger.add(os.path.join(settings.LOG_DIR, f'{os.path.basename(__file__)}.log'), rotation='00:00', retention='7 days', level='INFO')
+init_sentry('cdc-uploader')
 
 PROTO_OUTPUT_DIR = os.path.join('output', settings.STREAMER_DB_NAME, 'proto')  # This must use the current directory because proto generation will throw error without --proto-path parameter
 
@@ -346,7 +347,6 @@ if __name__ == '__main__':
                 except Exception as e:
                     t = traceback.format_exc()
                     logger.error(f'Error processing table: {pg_table_fqn}, files: {filenames}\nTraceback:\n{t}')
-                    send_message(f'_CDC Uploader [{settings.STREAMER_DB_NAME}]_ error: **{e}**\nTable: **{pg_table_fqn}**\nFiles:\n```{filenames}```Traceback:\n```{t}```')
                     raise e
 
             latest_file_ts = datetime.now(timezone.utc)
