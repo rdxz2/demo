@@ -28,10 +28,10 @@ SELECT pg_create_logical_replication_slot('repl_dummydb', 'pgoutput');
 CREATE SCHEMA IF NOT EXISTS cdc AUTHORIZATION repl;
 
 GRANT USAGE, CREATE ON SCHEMA public TO dummy;
-GRANT USAGE ON SCHEMA public TO repl;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO repl;
-ALTER DEFAULT PRIVILEGES FOR ROLE dummy IN SCHEMA public GRANT SELECT ON TABLES TO repl;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO repl;
+GRANT USAGE ON SCHEMA public TO repl, metabase;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO repl, metabase;
+ALTER DEFAULT PRIVILEGES FOR ROLE dummy IN SCHEMA public GRANT SELECT ON TABLES TO repl, metabase;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO repl, metabase;
 
 -- cdc metadata database
 \c cdc
@@ -42,6 +42,10 @@ ALTER DEFAULT PRIVILEGES FOR ROLE repl IN SCHEMA public GRANT ALL ON TABLES TO a
 -- airflow metadata database
 \c airflow
 GRANT USAGE, CREATE ON SCHEMA public TO airflow;
+GRANT USAGE ON SCHEMA public TO metabase;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO metabase;
+ALTER DEFAULT PRIVILEGES FOR ROLE airflow IN SCHEMA public GRANT SELECT ON TABLES TO metabase;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO metabase;
 
 -- metabase metadata database + replication setup
 \c metabase
