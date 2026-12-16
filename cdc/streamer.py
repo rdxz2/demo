@@ -1,23 +1,22 @@
 import glob
-import json
 import logging
+import orjson
 import os
 import psycopg2
 import psycopg2.extensions
 import psycopg2.extras
-import sys
 import threading
 import time
 import traceback
 
 from datetime import datetime, timedelta, timezone
 from loguru import logger
-from queue import Queue
+from queue import Empty, Queue
 
 from common import init_sentry, generate_random_string
 from config import settings
 from data import FileDescriptor, ReplicationMessage, TransactionEvent
-from decoder import Decoder, json_serializer
+from decoder import Decoder
 
 # Configure logging
 if settings.DEBUG == 1:
@@ -52,6 +51,7 @@ class LogicalReplicationStreamer:
         self.latest_msg_ts = datetime.now(timezone.utc)
         self.latest_all_file_closed_ts = datetime.now(timezone.utc)
         self.opened_files: dict[str, FileDescriptor] = {}  # { table_name: FileDescriptor }
+        os.makedirs(settings.STREAM_OUTPUT_DIR, exist_ok=True)
 
         self.exception_event = threading.Event()
         self.is_exception = False
@@ -122,8 +122,13 @@ class LogicalReplicationStreamer:
         logger.debug('Consumer thread started...')
         try:
             while not self.exception_event.is_set():
-                if not self.q.empty():
-                    msg: ReplicationMessage = self.q.get()
+                try:
+                    msg: ReplicationMessage = self.q.get(timeout=settings.STREAM_CONSUMER_POLL_INTERVAL_S)
+                except Empty:
+                    # Close all files if no message received for too long
+                    if (self.now - self.latest_all_file_closed_ts).total_seconds() > settings.STREAM_FILEWRITER_NO_MESSAGE_WAIT_TIME_S:
+                        self.close_all_files(f'No message for {settings.STREAM_FILEWRITER_NO_MESSAGE_WAIT_TIME_S} seconds')
+                else:
                     self.msg_count += 1
                     self.latest_lsn = msg.data_start
                     decoded_msgs = self.decoder.decode(msg)
@@ -140,13 +145,6 @@ class LogicalReplicationStreamer:
                         self.close_all_files(f'All files opened for {settings.STREAM_FILEWRITER_ALL_FILE_MAX_OPENED_TIME_S} seconds')
 
                     self.latest_msg_ts = self.now
-
-                else:  # No message
-                    # Close all files if no message received for too long
-                    if (self.now - self.latest_all_file_closed_ts).total_seconds() > settings.STREAM_FILEWRITER_NO_MESSAGE_WAIT_TIME_S:
-                        self.close_all_files(f'No message for {settings.STREAM_FILEWRITER_NO_MESSAGE_WAIT_TIME_S} seconds')
-
-                    time.sleep(settings.STREAM_CONSUMER_POLL_INTERVAL_S)
 
                 if self.send_feedback:
                     if not self.latest_lsn:
@@ -168,10 +166,7 @@ class LogicalReplicationStreamer:
             logger.warning('Gracefully stopped consumer thread')
 
     def write_to_file(self, decoded_msg: TransactionEvent) -> None:
-        filename = os.path.join(settings.STREAM_OUTPUT_DIR, f'{decoded_msg.transaction.commit_ts.strftime("%Y%m%d%H%M%S%f")}-{datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")}-{decoded_msg.table.fqn}.json')
-        dirname = os.path.dirname(filename)
-        if not os.path.exists(dirname):
-            os.makedirs(dirname)
+        fqn = decoded_msg.table.fqn
 
         # Construct data
         data = {
@@ -187,38 +182,29 @@ class LogicalReplicationStreamer:
             '__tx_commit_ts': decoded_msg.transaction.commit_ts,
             '__tx_id': decoded_msg.transaction.xid,
             # Metadata: table
-            '__tb': {
-                'fqn': decoded_msg.table.fqn,
-                'proto_classname': decoded_msg.table.proto_classname,
-                'proto_filename': decoded_msg.table.proto_filename,
-                'columns': [
-                    {
-                        'pk': column.pk,
-                        'name': column.name,
-                        'dtype': column.dtype,
-                        'bq_dtype': column.bq_dtype,
-                        'proto_dtype': column.proto_dtype,
-                    } for column in decoded_msg.table.columns
-                ],
-            },
+            '__tb': decoded_msg.table.tb_dict_cache,
         }
-        data.update(decoded_msg.data) if decoded_msg.data else None  # None is for delete, truncate event
-        data = json.dumps(data, default=json_serializer) + '\n'
-        data_size = sys.getsizeof(data)
+        if decoded_msg.data:
+            data.update(decoded_msg.data)  # None is for delete, truncate event
+        payload = orjson.dumps(data) + b'\n'
+        data_size = len(payload)
 
         # Register file if not exists
-        if decoded_msg.table.fqn not in self.opened_files:
-            self.opened_files[decoded_msg.table.fqn] = FileDescriptor(
+        fd = self.opened_files.get(fqn)
+        if fd is None:
+            filename = os.path.join(settings.STREAM_OUTPUT_DIR, f'{decoded_msg.transaction.commit_ts.strftime("%Y%m%d%H%M%S%f")}-{datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")}-{fqn}.json')
+            fd = FileDescriptor(
                 filename=filename,
-                file=open(filename, 'w'),
-                size=data_size,
+                file=open(filename, 'wb'),
+                size=0,
             )
-        self.opened_files[decoded_msg.table.fqn].file.write(data)
-        self.opened_files[decoded_msg.table.fqn].size += data_size
+            self.opened_files[fqn] = fd
+        fd.file.write(payload)
+        fd.size += data_size
 
         # Close all files if this file is too big
-        if self.opened_files[decoded_msg.table.fqn].size > settings.STREAM_FILEWRITER_MAX_FILE_SIZE_B:
-            self.close_all_files(f'table \'{decoded_msg.table.fqn}\' size exceeds {settings.STREAM_FILEWRITER_MAX_FILE_SIZE_B} bytes')
+        if fd.size > settings.STREAM_FILEWRITER_MAX_FILE_SIZE_B:
+            self.close_all_files(f'table \'{fqn}\' size exceeds {settings.STREAM_FILEWRITER_MAX_FILE_SIZE_B} bytes')
 
     def close_all_files(self, reason: str) -> None:
         is_any_closed = False

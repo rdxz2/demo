@@ -30,6 +30,7 @@ class PgTable:
     fqn: str
     proto_classname: str
     proto_filename: str
+    tb_dict_cache: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -61,7 +62,7 @@ class TransactionEvent:  # Decoded replication message
 @dataclass
 class FileDescriptor:
     filename: str
-    file: io.TextIOWrapper
+    file: io.BufferedWriter
     size: int
 
 

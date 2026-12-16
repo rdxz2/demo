@@ -88,12 +88,6 @@ def convert_tuple_data_to_py_data(table: PgTable, tuple_data: TupleData, is_pk_o
     return {column.name: MAP__PG_DTYPE__PY_DTYPE.get(column.dtype, str)(datum.value) if datum.value is not None else None for column, datum in zip(table_columns, tuple_data.data)}
 
 
-def json_serializer(obj):
-    if isinstance(obj, (datetime,)):
-        return obj.isoformat()
-    raise TypeError(f'Type \'{type(obj)}\' not serializable')
-
-
 class ReplicationMessagePayload(ABC):
     """
     Provides basic functionality to read logical replication message components
@@ -357,8 +351,25 @@ class Decoder:
                 ))
 
         # Validate number of columns
-        if len(relation.columns) != len(self.map__relation_oid__table[relation.oid].columns):
-            raise ValueError(f'Number of columns mismatch for relation \'{relation.oid}\', left side: {relation.columns}, right side: {self.map__relation_oid__table[relation.oid].columns}')
+        table = self.map__relation_oid__table[relation.oid]
+        if len(relation.columns) != len(table.columns):
+            raise ValueError(f'Number of columns mismatch for relation \'{relation.oid}\', left side: {relation.columns}, right side: {table.columns}')
+
+        if new_column_names or not table.tb_dict_cache:
+            table.tb_dict_cache = {
+                'fqn': table.fqn,
+                'proto_classname': table.proto_classname,
+                'proto_filename': table.proto_filename,
+                'columns': [
+                    {
+                        'pk': column.pk,
+                        'name': column.name,
+                        'dtype': column.dtype,
+                        'bq_dtype': column.bq_dtype,
+                        'proto_dtype': column.proto_dtype,
+                    } for column in table.columns
+                ],
+            }
 
     def decode_begin(self, msg: ReplicationMessage) -> Transaction:
         begin = Begin(msg.payload)
