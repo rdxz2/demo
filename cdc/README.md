@@ -11,11 +11,11 @@ pip install -r requirements.txt
 ## CDC metadata database
 
 ```sql
-CREATE DATABASE cdc;
+CREATE DATABASE cdcdb;
 
-GRANT ALL PRIVILEGES ON DATABASE cdc TO repl;
+GRANT ALL PRIVILEGES ON DATABASE cdcdb TO repl;
 
-\c cdc
+\c cdcdb
 -- Master
 GRANT USAGE ON SCHEMA public TO repl;
 GRANT ALL ON SCHEMA public TO repl;

@@ -111,7 +111,7 @@ services:
       AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Jakarta
       AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:12321@postgres:5432/airflow
-      AIRFLOW_CONN_PG_CDC: postgresql+psycopg2://airflow:12321@postgres:5432/cdc
+      AIRFLOW_CONN_PG_CDC: postgresql+psycopg2://airflow:12321@postgres:5432/cdcdb
       AIRFLOW_CONN_PG_METABASE: postgresql+psycopg2://metabase:12321@postgres:5432/metabase
       AIRFLOW_CONN_PG_DUMMYDB: postgresql+psycopg2://dummy:12321@postgres:5432/dummydb
       OUTPUT_DIR: /opt/airflow/output

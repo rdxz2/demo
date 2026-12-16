@@ -38,7 +38,7 @@ flowchart LR
     end
 
     CU -->|"ProtoRows gRPC"| BQLOG
-    AF -->|"incremental MERGE<br/>(watermark in cdc.public.merger)"| BQLOG
+    AF -->|"incremental MERGE<br/>(watermark in cdcdb.public.merger)"| BQLOG
     BQLOG -->|"dedup + truncate-aware"| BQMAIN
     AF -.->|"point-in-time<br/>parity check"| PG
     AF <-->|"metadata & watermarks"| PG
@@ -69,7 +69,7 @@ The streamer separates I/O, decoding, and observability across three threads:
 
 ### 4. Idempotent, Truncate-Aware Incremental `MERGE` (`airflow/scripts/cdc/merger.py`)
 Airflow's `cdc_merger` DAG turns append-only CDC logs into query-ready serving tables:
-- **Dynamic PK & schema sync**: Introspects primary keys from Postgres `pg_index`/`pg_attribute`, auto-creates target tables with configured `partition_col` and `cluster_cols` from `cdc.public.merger`, and propagates new columns before merging.
+- **Dynamic PK & schema sync**: Introspects primary keys from Postgres `pg_index`/`pg_attribute`, auto-creates target tables with configured `partition_col` and `cluster_cols` from `cdcdb.public.merger`, and propagates new columns before merging.
 - **Deterministic deduplication + `TRUNCATE` handling**: Scans only the incremental `[last_cutoff_ts, cutoff_ts]` partition window, drops any events preceding a `TRUNCATE` (`__m_op = 'T'`), and resolves at-least-once duplicates via:
   ```sql
   QUALIFY ROW_NUMBER() OVER (

@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     CDC_DB_PORT: Optional[int] = None
     CDC_DB_USER: Optional[str] = None
     CDC_DB_PASS: Optional[str] = None
-    CDC_DB_NAME: str = 'cdc'
+    CDC_DB_NAME: str = 'cdcdb'
 
     LOG_DIR: Optional[str] = None  # Set on model_post_init
 
